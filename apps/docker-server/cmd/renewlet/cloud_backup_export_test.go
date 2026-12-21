@@ -29,6 +29,7 @@ func TestCloudBackupExportSettingsStripsExternalNotificationSecrets(t *testing.T
 	settings.DingTalkSecret = "SECsecret"
 	settings.DingTalkKeyword = "自定义关键词"
 	settings.DingTalkTitleTemplate = "自定义标题"
+	settings.EmailSubject, settings.EmailIntro = "private subject", "private intro"
 	settings.DingTalkContentTemplate = "自定义正文"
 	if _, err := createSettingsRecord(app, user.Id, settings); err != nil {
 		t.Fatal(err)
@@ -42,7 +43,7 @@ func TestCloudBackupExportSettingsStripsExternalNotificationSecrets(t *testing.T
 		t.Fatal("expected settings to be exported")
 	}
 	exported := jsonObjectForTest(t, exportedSettings)
-	for _, key := range []string{"discordWebhookUrl", "discordBotUsername", "discordBotAvatarUrl", "pushplusToken", "dingtalkWebhookUrl", "dingtalkSecret", "dingtalkKeyword", "dingtalkTitleTemplate", "dingtalkContentTemplate"} {
+	for _, key := range []string{"discordWebhookUrl", "discordBotUsername", "discordBotAvatarUrl", "pushplusToken", "dingtalkWebhookUrl", "dingtalkSecret", "dingtalkKeyword", "dingtalkTitleTemplate", "dingtalkContentTemplate", "emailSubject", "emailIntro"} {
 		if _, exists := exported[key]; exists {
 			t.Fatalf("expected %s to be stripped from cloud backup settings: %#v", key, exported)
 		}
@@ -339,8 +340,9 @@ func TestCloudBackupExportTypedSettingsPreserveV1Projection(t *testing.T) {
 	settings.AIRecognition.BaseURL = "https://private.example.test"
 	settings.AIRecognition.APIKey = "private-api-key"
 	settings.LocalePreference = "ru-RU"
+	settings.EmailSubject, settings.EmailIntro = "Private subject", "Private introduction"
 	expected := jsonObjectForTest(t, settings)
-	for _, key := range strings.Fields(`testPhone telegramBotToken telegramChatId notifyxApiKey webhookUrl webhookHeaders webhookPayload dingtalkWebhookUrl dingtalkSecret dingtalkKeyword dingtalkTitleTemplate dingtalkContentTemplate wechatWebhookUrl wechatAtPhones smtpHost smtpPort smtpSecure smtpUser smtpPassword smtpFrom smtpReplyTo recipientEmail barkServerUrl barkDeviceKey serverchanSendKey discordWebhookUrl discordBotUsername discordBotAvatarUrl pushplusToken localePreference`) {
+	for _, key := range strings.Fields(`testPhone telegramBotToken telegramChatId notifyxApiKey webhookUrl webhookHeaders webhookPayload dingtalkWebhookUrl dingtalkSecret dingtalkKeyword dingtalkTitleTemplate dingtalkContentTemplate wechatWebhookUrl wechatAtPhones smtpHost smtpPort smtpSecure smtpUser smtpPassword smtpFrom smtpReplyTo recipientEmail emailSubject emailIntro barkServerUrl barkDeviceKey serverchanSendKey discordWebhookUrl discordBotUsername discordBotAvatarUrl pushplusToken localePreference`) {
 		delete(expected, key)
 	}
 	expected["locale"] = "ru-RU"
@@ -361,7 +363,7 @@ func TestCloudBackupExportTypedPayloadPreservesOmissionAndMoney(t *testing.T) {
 		t.Fatal(err)
 	}
 	user, _ := createRouteTestUser(t, app, "export-typed")
-	createRouteTestSubscription(t, app, user.Id, map[string]interface{}{"price": "123456789.012345"})
+	createRouteTestSubscription(t, app, user.Id, map[string]interface{}{"price": "123456789.012345", "balance": "0.000001", "balanceCurrency": "EUR"})
 	bundle, err := buildCloudBackupExportBundle(app, user, time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
@@ -374,6 +376,9 @@ func TestCloudBackupExportTypedPayloadPreservesOmissionAndMoney(t *testing.T) {
 		}
 	}
 	sub := data["subscriptions"].([]interface{})[0].(map[string]interface{})
+	if sub["balance"] != "0.000001" || sub["balanceCurrency"] != "EUR" {
+		t.Fatalf("backup lost balance: %#v", sub)
+	}
 	if sub["price"] != "123456789.012345" {
 		t.Fatalf("money lost precision: %v", sub["price"])
 	}
